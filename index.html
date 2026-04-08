@@ -1,0 +1,1324 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { 
+  AlertTriangle, Clock, Trophy, User, MessageCircle, 
+  Settings, Lock, Database, Trash2, Plus, Users, LogOut, Check, RefreshCw, ChevronDown, ChevronUp, MoveVertical, Image as ImageIcon, Upload,
+  Smartphone, Share, MoreVertical, PlusSquare, X
+} from 'lucide-react';
+import { initializeApp } from 'firebase/app';
+import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from 'firebase/auth';
+import { getFirestore, collection, doc, setDoc, getDoc, onSnapshot, deleteDoc } from 'firebase/firestore';
+import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+
+// --- Firebase 初始化 (已換上你的專屬金鑰) ---
+const firebaseConfig = {
+  apiKey: "AIzaSyA2KhlZdVfCf_WofcmGmfT4mBX4_Rm6A0U",
+  authDomain: "only-jwy-the-0430-challenge.firebaseapp.com",
+  databaseURL: "https://only-jwy-the-0430-challenge-default-rtdb.firebaseio.com",
+  projectId: "only-jwy-the-0430-challenge",
+  storageBucket: "only-jwy-the-0430-challenge.firebasestorage.app",
+  messagingSenderId: "620750075226",
+  appId: "1:620750075226:web:410395eb3a758710e76f63"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getFirestore(app);
+const storage = getStorage(app);
+const appId = 'wooyoung-birthday-quiz';
+
+// --- 預設題庫 (總共 36 題，加入圖片選擇題) ---
+const defaultQuestions = [
+  { type: 'choice', question: "祐榮的出生年月日是？", options: ["1988年4月30日", "1989年4月30日", "1990年4月30日", "1989年5月30日"], answer: "1989年4月30日" },
+  { type: 'choice', question: "祐榮在 2PM 中的官方代表色是？", options: ["紅色", "綠色", "藍色", "黃色"], answer: "藍色" },
+  { type: 'choice', question: "在 ZooPM (2PM的專屬卡通形象) 中，代表祐榮的動物角色是？", options: ["無尾熊 (Koala)", "小雞 (Pi Young)", "貓咪 (Okcat)", "企鵝 (Penpen)"], answer: "小雞 (Pi Young)" },
+  { type: 'choice', question: "祐榮的第一張韓國個人迷你專輯主打歌是？", options: ["Sexy Lady", "R.O.S.E", "Party Shots", "Bye Bye"], answer: "Sexy Lady" },
+  { type: 'text', question: "粉絲常叫祐榮的一個可愛疊字綽號是？(請輸入兩個中文字)", answer: "昂昂" },
+  { type: 'choice', question: "祐榮非常喜歡的興趣，甚至在家裡收集了非常多相關設備的是？", options: ["黑膠唱片 (LP)", "底片相機", "公仔模型", "重機"], answer: "黑膠唱片 (LP)" },
+  { type: 'choice', question: "祐榮在 2PM 隊內的主要官方定位是？", options: ["主唱、隊長", "主舞、領唱", "主Rapper", "門面、忙內"], answer: "主舞、領唱" },
+  { type: 'text', question: "2PM的官方粉絲名稱是什麼？(請輸入英文，不限大小寫)", answer: "HOTTEST" },
+  { type: 'order', question: "請將以下 2PM 經典主打歌曲依據「發行時間」由先到後排序：", answer: ["10分滿分的10分", "Heartbeat", "Hands Up", "My House (우리집)"] },
+  { type: 'order', question: "請將以下祐榮參與的活動依據「時間發生先後」排序：", answer: ["通過 JYP 公開選秀", "以 2PM 成員出道", "演出《Dream High》", "發行個人首張迷你專輯《23, Male, Single》"] },
+  { type: 'choice', question: "祐榮的故鄉在哪裡？", options: ["首爾", "大邱", "釜山", "光州"], answer: "釜山" },
+  { type: 'choice', question: "祐榮的血型是？", options: ["A型", "B型", "O型", "AB型"], answer: "B型" },
+  { type: 'choice', question: "祐榮在電視劇《Dream High》中飾演的角色名字是？", options: ["宋森動", "玄振國", "Jason (傑森)", "振國"], answer: "Jason (傑森)" },
+  { type: 'choice', question: "祐榮出道前參加 JYP 娛樂的公開選秀，獲得了第幾名？", options: ["第一名", "第二名", "第三名", "人氣獎"], answer: "第一名" },
+  { type: 'choice', question: "祐榮曾經擔任過哪個知名街舞生存節目的評審？", options: ["Show Me The Money", "Street Woman Fighter", "Street Man Fighter", "Produce 101"], answer: "Street Man Fighter" },
+  { type: 'choice', question: "2014年，祐榮和朴世榮一起參加了哪個實境綜藝節目？", options: ["我們結婚了", "家族的誕生", "叢林的法則", "一日三餐"], answer: "我們結婚了" },
+  { type: 'choice', question: "在《我們家 (My House)》這首歌中，祐榮最著名的亮點舞蹈動作是？", options: ["扯破衣服", "拉著對方的手腕", "後空翻", "滑步"], answer: "拉著對方的手腕" },
+  { type: 'choice', question: "祐榮退伍後，於2020年驚喜出演了哪個音樂綜藝節目，展現了沒有生鏽的實力？", options: ["蒙面歌王", "看見你的聲音", "不朽的名曲", "認識的哥哥"], answer: "認識的哥哥" },
+  { type: 'text', question: "與祐榮同為 1989 年出生的 2PM 隊友是誰？(輸入兩個中文字)", answer: "俊昊" },
+  { type: 'order', question: "請將以下祐榮的個人作品依據「發行時間」由先到後排序：", answer: ["Sexy Lady", "R.O.S.E", "Party Shots", "分手的時候"] },
+  { type: 'choice', question: "以下哪一首 2PM 的主打歌是祐榮參與作詞作曲的？", options: ["Make It (해야 해)", "My House (우리집)", "Hands Up", "Heartbeat"], answer: "Make It (해야 해)" },
+  { type: 'choice', question: "祐榮退伍的年份是哪一年？", options: ["2018年", "2019年", "2020年", "2021年"], answer: "2020年" },
+  { type: 'text', question: "2PM 出道的年份是？(請輸入4位數字)", answer: "2008" },
+  { type: 'choice', question: "祐榮非常喜歡的飲料，甚至會在直播時當水喝的是？", options: ["麥茶/大麥茶", "可樂", "珍珠奶茶", "拿鐵"], answer: "麥茶/大麥茶" },
+  { type: 'choice', question: "2PM 的出道曲是？", options: ["10分滿分的10分", "Again & Again", "Heartbeat", "Hands Up"], answer: "10分滿分的10分" },
+  { type: 'choice', question: "祐榮所屬的 2PM 被韓國大眾賦予了什麼稱號？", options: ["野獸派偶像", "國民弟弟", "撕漫男", "清涼偶像"], answer: "野獸派偶像" },
+  { type: 'choice', question: "祐榮的代表動物小雞 (Pi Young) 的外觀特徵是？", options: ["頭上有一搓藍毛", "戴著眼鏡", "總是拿著麥克風", "穿著超人披風"], answer: "頭上有一搓藍毛" },
+  { type: 'text', question: "請輸入祐榮英文名字的羅馬拼音？(不含姓氏，限英文)", answer: "wooyoung" },
+  { type: 'choice', question: "祐榮第二張韓國個人迷你專輯名稱為？", options: ["分手的時候", "相愛的時候", "離別的時候", "見面的時候"], answer: "分手的時候" },
+  { type: 'choice', question: "祐榮在演唱會上曾經表演過哪種樂器自彈自唱？", options: ["鋼琴", "吉他", "薩克斯風", "貝斯"], answer: "鋼琴" },
+  { type: 'text', question: "【測試題31】系統會不會順利抽出30題呢？(請輸入「會」)", answer: "會" },
+  { type: 'choice', question: "【測試題32】這是一題單純用來湊滿 30 題的測試選項！", options: ["選我", "不要選我", "我也是錯的", "錯誤選項"], answer: "選我" },
+  { type: 'choice', question: "【測試題33】恭喜你玩到這裡！代表題庫功能正常！", options: ["太棒了", "還不行", "出錯了", "再試一次"], answer: "太棒了" },
+  { type: 'choice', question: "【測試題34】確保每次玩到的題目順序都不一樣！", options: ["了解！", "不了解", "好難", "隨便啦"], answer: "了解！" },
+  { type: 'order', question: "【測試題35】簡單的排序題測試 (1到4)", answer: ["1", "2", "3", "4"] },
+  { 
+    type: 'imageChoice', 
+    question: "【圖片選項測試】請問哪一張是祐榮的代表動物小雞 (Pi Young) 的示意圖？", 
+    options: [
+      "https://images.unsplash.com/photo-1590680687157-797746de55d8?auto=format&fit=crop&w=300&q=80", 
+      "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?auto=format&fit=crop&w=300&q=80", 
+      "https://images.unsplash.com/photo-1598439210625-5067c578f3f6?auto=format&fit=crop&w=300&q=80", 
+      "https://images.unsplash.com/photo-1564349683136-77e08dba1ef7?auto=format&fit=crop&w=300&q=80"  
+    ], 
+    answer: "https://images.unsplash.com/photo-1590680687157-797746de55d8?auto=format&fit=crop&w=300&q=80" 
+  }
+];
+
+const shuffleArray = (array) => {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+};
+
+export default function App() {
+  const [user, setUser] = useState(null);
+  const [dbQuestions, setDbQuestions] = useState([]);
+  const [adminRecords, setAdminRecords] = useState([]);
+  const [isLoadingDB, setIsLoadingDB] = useState(true);
+
+  // 全域設定狀態 (開放無限次遊玩)
+  const [globalSettings, setGlobalSettings] = useState({ allowMultiplePlays: false });
+
+  const [gameState, setGameState] = useState('login'); 
+  const [account, setAccount] = useState('');
+  const [platform] = useState('threads'); 
+  const [errorMessage, setErrorMessage] = useState('');
+  const [isChecking, setIsChecking] = useState(false);
+  
+  const [captchaText, setCaptchaText] = useState('');
+  const [captchaInput, setCaptchaInput] = useState('');
+  
+  const [questions, setQuestions] = useState([]);
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(15);
+  const [cheatWarnings, setCheatWarnings] = useState(0);
+  const [showCheatAlert, setShowCheatAlert] = useState(false);
+  
+  const [selectedAnswer, setSelectedAnswer] = useState(null);
+  const [textInput, setTextInput] = useState(''); 
+  const [tempSelectedOption, setTempSelectedOption] = useState(null); 
+  
+  const [orderAvailable, setOrderAvailable] = useState([]);
+  const [orderSelected, setOrderSelected] = useState([]);
+
+  const scoreRef = useRef(0);
+  const cheatWarningsRef = useRef(0);
+  const wrongAnswersRef = useRef([]); 
+
+  const [showAdminModal, setShowAdminModal] = useState(false);
+  const [showInstallGuide, setShowInstallGuide] = useState(false); // 安裝教學 Modal
+  const [adminPwd, setAdminPwd] = useState('');
+  const [adminTab, setAdminTab] = useState('records'); 
+  const [expandedRecordId, setExpandedRecordId] = useState(null); 
+  
+  const [newQ, setNewQ] = useState({ 
+    type: 'choice', question: '', 
+    opt1: '', opt2: '', opt3: '', opt4: '', 
+    imgOpt1: '', imgOpt2: '', imgOpt3: '', imgOpt4: '',
+    correctIdx: 0, textAnswer: '', orderItems: ['', '', '', ''], imageUrl: '' 
+  });
+
+  const [dialog, setDialog] = useState({ isOpen: false, type: 'alert', title: '', message: '', onConfirm: null });
+  const [isUploading, setIsUploading] = useState(false);
+
+  const QUESTION_LIMIT = 30;
+  const POINTS_PER_Q = 10;
+  const CHEAT_PENALTY = 10;
+  // 新的隱藏版管理員密碼
+  const ADMIN_PASSWORD = '393939j89w04y30393939';
+
+  const generateCaptcha = useCallback(() => {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; 
+    let result = '';
+    for (let i = 0; i < 4; i++) {
+      result += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    setCaptchaText(result);
+    setCaptchaInput('');
+  }, []);
+
+  useEffect(() => {
+    generateCaptcha(); 
+    const initAuth = async () => {
+      try {
+        await signInAnonymously(auth);
+      } catch (error) {
+        console.error("Auth init error:", error);
+      }
+    };
+    initAuth();
+    const unsubscribe = onAuthStateChanged(auth, setUser);
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const qRef = collection(db, 'artifacts', appId, 'public', 'data', 'questions');
+    const unsubscribe = onSnapshot(qRef, (snapshot) => {
+      const qList = [];
+      snapshot.forEach(doc => qList.push({ id: doc.id, ...doc.data() }));
+      setDbQuestions(qList);
+      setIsLoadingDB(false);
+    }, (error) => {
+      console.error("Fetch questions error:", error);
+      setIsLoadingDB(false);
+    });
+    return () => unsubscribe();
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || gameState !== 'admin') return;
+    const rRef = collection(db, 'artifacts', appId, 'public', 'data', 'records');
+    const unsubscribe = onSnapshot(rRef, (snapshot) => {
+      const rList = [];
+      snapshot.forEach(doc => rList.push({ id: doc.id, ...doc.data() }));
+      rList.sort((a, b) => b.score - a.score || new Date(b.playedAt) - new Date(a.playedAt));
+      setAdminRecords(rList);
+    }, (error) => {
+      console.error("Fetch records error:", error);
+    });
+    return () => unsubscribe();
+  }, [user, gameState]);
+
+  // 監聽全域設定
+  useEffect(() => {
+    if (!user) return;
+    const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global');
+    const unsubscribe = onSnapshot(settingsRef, (docSnap) => {
+      if (docSnap.exists()) {
+        setGlobalSettings(docSnap.data());
+      }
+    }, (error) => {
+      console.error("Fetch settings error:", error);
+    });
+    return () => unsubscribe();
+  }, [user]);
+
+  useEffect(() => {
+    if (gameState === 'playing' && questions[currentIndex]) {
+      const q = questions[currentIndex];
+      if (q.type === 'order' && Array.isArray(q.answer)) {
+        setOrderAvailable(shuffleArray(q.answer));
+        setOrderSelected([]);
+      }
+    }
+  }, [currentIndex, gameState, questions]);
+
+  const updateScore = (delta) => {
+    scoreRef.current += delta;
+  };
+
+  const startGame = async (e) => {
+    e.preventDefault();
+    if (!account.trim()) return;
+
+    if (captchaInput.toUpperCase() !== captchaText) {
+      showAlert('驗證失敗', '驗證碼錯誤，請重新輸入！');
+      generateCaptcha(); 
+      return;
+    }
+
+    setErrorMessage('');
+    setIsChecking(true);
+
+    try {
+      const recordId = `${platform}_${account.toLowerCase()}`;
+      const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'records', recordId);
+      const docSnap = await getDoc(docRef);
+
+      // 若已測驗過且未開放無限次遊玩，則阻擋
+      if (docSnap.exists() && !globalSettings.allowMultiplePlays) {
+        showAlert('已經完成測驗囉', '每人限挑戰一次喔 💙');
+        setIsChecking(false);
+        return;
+      }
+
+      if (dbQuestions.length === 0) {
+        showAlert('請稍後', '目前題庫建置中，請稍後再試！');
+        setIsChecking(false);
+        return;
+      }
+
+      let selectedQs = shuffleArray(dbQuestions).slice(0, Math.min(QUESTION_LIMIT, dbQuestions.length));
+      selectedQs = selectedQs.map(q => {
+        const qType = q.type || 'choice';
+        if ((qType === 'choice' || qType === 'imageChoice') && q.options) {
+          return { ...q, type: qType, options: shuffleArray(q.options) };
+        }
+        return { ...q, type: qType };
+      });
+      
+      setQuestions(selectedQs);
+      setCurrentIndex(0);
+      scoreRef.current = 0;
+      cheatWarningsRef.current = 0;
+      wrongAnswersRef.current = [];
+      setCheatWarnings(0);
+      setTimeLeft(15);
+      setSelectedAnswer(null);
+      setTextInput('');
+      setTempSelectedOption(null);
+      
+      setGameState('playing');
+    } catch (error) {
+      console.error(error);
+      setErrorMessage('連線發生錯誤，請稍後再試。');
+    }
+    setIsChecking(false);
+  };
+
+  const saveRecordAndEnd = async () => {
+    setGameState('result');
+    try {
+      const recordId = `${platform}_${account.toLowerCase()}`;
+      const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'records', recordId);
+      // 若為無限次遊玩，此處會直接覆蓋原紀錄
+      await setDoc(docRef, {
+        platform,
+        account,
+        score: scoreRef.current,
+        correctCount: scoreRef.current / POINTS_PER_Q,
+        wrongAnswers: wrongAnswersRef.current, 
+        cheatWarnings: cheatWarningsRef.current,
+        playedAt: new Date().toISOString()
+      });
+    } catch (error) {
+      console.error("Save record error:", error);
+    }
+  };
+
+  const handleAnswer = (answerValue) => {
+    if (selectedAnswer !== null) return;
+    
+    setSelectedAnswer(answerValue || 'TIMEOUT');
+    
+    const currentQ = questions[currentIndex];
+    let isCorrect = false;
+
+    // 批改邏輯
+    if (answerValue && answerValue !== 'TIMEOUT') {
+      if (currentQ.type === 'text') {
+        isCorrect = answerValue.trim().toLowerCase() === currentQ.answer.trim().toLowerCase();
+      } else if (currentQ.type === 'order') {
+        isCorrect = JSON.stringify(answerValue) === JSON.stringify(currentQ.answer);
+      } else {
+        // choice 與 imageChoice 都是字串比對
+        isCorrect = answerValue === currentQ.answer;
+      }
+    }
+
+    if (isCorrect) {
+      updateScore(POINTS_PER_Q);
+    } else {
+      let userAnsFormatted = answerValue;
+      if (answerValue === 'TIMEOUT' || !answerValue) userAnsFormatted = '未作答 (超時)';
+      else if (Array.isArray(answerValue)) userAnsFormatted = answerValue.join(' ➔ ');
+
+      let correctAnsFormatted = currentQ.answer;
+      if (Array.isArray(currentQ.answer)) correctAnsFormatted = currentQ.answer.join(' ➔ ');
+
+      wrongAnswersRef.current.push({
+        question: currentQ.question,
+        type: currentQ.type || 'choice',
+        userAnswer: userAnsFormatted,
+        correctAnswer: correctAnsFormatted
+      });
+    }
+    
+    setTimeout(() => {
+      if (currentIndex < questions.length - 1) {
+        setCurrentIndex(prev => prev + 1);
+        setTimeLeft(15);
+        setSelectedAnswer(null);
+        setTextInput('');
+        setTempSelectedOption(null);
+      } else {
+        saveRecordAndEnd();
+      }
+    }, 1200);
+  };
+
+  useEffect(() => {
+    if (gameState !== 'playing' || selectedAnswer !== null) return;
+    
+    if (timeLeft <= 0) {
+      handleAnswer('TIMEOUT');
+      return;
+    }
+    
+    const timer = setInterval(() => {
+      setTimeLeft(prev => prev - 1);
+    }, 1000);
+    return () => clearInterval(timer);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft, gameState, selectedAnswer, currentIndex, questions.length]);
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.hidden && gameState === 'playing' && selectedAnswer === null) {
+        updateScore(-CHEAT_PENALTY);
+        cheatWarningsRef.current += 1;
+        setCheatWarnings(cheatWarningsRef.current);
+        setShowCheatAlert(true);
+        setTimeout(() => setShowCheatAlert(false), 3000);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }, [gameState, selectedAnswer]);
+
+  const showAlert = (title, message) => setDialog({ isOpen: true, type: 'alert', title, message, onConfirm: null });
+  const showConfirm = (title, message, onConfirm) => setDialog({ isOpen: true, type: 'confirm', title, message, onConfirm });
+  const closeDialog = () => setDialog(prev => ({ ...prev, isOpen: false }));
+
+  const handleAdminLogin = (e) => {
+    e.preventDefault();
+    if (adminPwd === ADMIN_PASSWORD) {
+      setGameState('admin');
+      setShowAdminModal(false);
+      setAdminPwd('');
+      setErrorMessage('');
+    } else {
+      setErrorMessage('密碼錯誤！');
+    }
+  };
+
+  const loadDefaultDBQuestions = () => {
+    showConfirm('載入預設題庫', '確定要載入 36 題預設題目嗎？這可能會需要幾秒鐘的時間。', async () => {
+      closeDialog();
+      try {
+        for (let q of defaultQuestions) {
+          const qRef = doc(collection(db, 'artifacts', appId, 'public', 'data', 'questions'));
+          await setDoc(qRef, q);
+        }
+        showAlert('載入成功', '預設題庫載入成功！請重新整理或查看列表。');
+      } catch (e) {
+        console.error("載入失敗:", e);
+        showAlert('載入失敗', '錯誤代碼: ' + e.message);
+      }
+    });
+  };
+
+  const handleDeleteQuestion = (id) => {
+    showConfirm('刪除題目', '確定要刪除此題嗎？', async () => {
+      closeDialog();
+      try {
+        await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'questions', id));
+      } catch (e) {
+        console.error(e);
+      }
+    });
+  };
+
+  const handleImageUpload = async (e, field) => {
+    const file = e.target.files[0];
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      showAlert('提示', '圖片檔案請勿超過 2MB，以免影響載入速度！');
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const fileRef = ref(storage, `artifacts/${appId}/public/data/images/${Date.now()}_${file.name}`);
+      await uploadBytesResumable(fileRef, file);
+      const downloadURL = await getDownloadURL(fileRef);
+      
+      setNewQ(prev => ({ ...prev, [field]: downloadURL }));
+    } catch (err) {
+      console.error('Upload error:', err);
+      showAlert('上傳失敗', '無法直接上傳圖片。請確認系統是否設定正確。');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleAddQuestion = async (e) => {
+    e.preventDefault();
+    let qData = { question: newQ.question, type: newQ.type };
+    
+    if (newQ.imageUrl && newQ.imageUrl.trim() !== '') {
+      qData.imageUrl = newQ.imageUrl.trim();
+    }
+
+    if (newQ.type === 'text') {
+      if (!newQ.textAnswer.trim()) {
+        showAlert('提示', '請輸入簡答題的正確答案'); return;
+      }
+      qData.answer = newQ.textAnswer.trim();
+    } else if (newQ.type === 'order') {
+      const opts = newQ.orderItems.filter(item => item.trim() !== '');
+      if (opts.length < 2) {
+        showAlert('提示', '排序題至少需要兩個排序項目'); return;
+      }
+      qData.answer = opts; 
+    } else if (newQ.type === 'imageChoice') {
+      const opts = [newQ.imgOpt1, newQ.imgOpt2, newQ.imgOpt3, newQ.imgOpt4].filter(item => item.trim() !== '');
+      if (opts.length < 2) {
+        showAlert('提示', '圖片選擇題至少需要輸入兩個圖片網址'); return;
+      }
+      qData.options = opts;
+      qData.answer = opts[newQ.correctIdx];
+    } else {
+      const opts = [newQ.opt1, newQ.opt2, newQ.opt3, newQ.opt4].filter(Boolean);
+      if (opts.length < 2) {
+        showAlert('提示', '文字選擇題至少需要兩個選項'); return;
+      }
+      qData.options = opts;
+      qData.answer = opts[newQ.correctIdx];
+    }
+
+    try {
+      const qRef = doc(collection(db, 'artifacts', appId, 'public', 'data', 'questions'));
+      await setDoc(qRef, qData);
+      setNewQ({ 
+        type: newQ.type, question: '', 
+        opt1: '', opt2: '', opt3: '', opt4: '', 
+        imgOpt1: '', imgOpt2: '', imgOpt3: '', imgOpt4: '', 
+        correctIdx: 0, textAnswer: '', orderItems: ['', '', '', ''], imageUrl: '' 
+      });
+      showAlert('成功', '題目新增成功！');
+    } catch (e) {
+      console.error(e);
+      showAlert('錯誤', '新增失敗');
+    }
+  };
+
+
+  // ================= 渲染畫面 =================
+
+  if (isLoadingDB) {
+    return <div className="min-h-screen bg-blue-50 flex items-center justify-center font-bold text-blue-600">系統連線中...</div>;
+  }
+
+  if (gameState === 'login') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-200 flex flex-col items-center justify-center p-4 relative">
+        {/* 全域警告/提示 Modal */}
+        {dialog.isOpen && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl text-center">
+              <h3 className="text-xl font-bold mb-3 text-gray-800">{dialog.title}</h3>
+              <p className="text-gray-600 mb-6 whitespace-pre-line leading-relaxed">{dialog.message}</p>
+              <button
+                onClick={closeDialog}
+                className="w-full py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-colors"
+              >
+                我知道了
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* 安裝教學 Modal */}
+        {showInstallGuide && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
+            <div className="bg-white rounded-3xl p-6 w-full max-w-sm shadow-2xl relative">
+              <button
+                onClick={() => setShowInstallGuide(false)}
+                className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 p-1 bg-gray-50 rounded-full transition-colors"
+              >
+                <X size={20} />
+              </button>
+
+              <h3 className="text-xl font-black mb-6 text-blue-800 flex items-center gap-2">
+                <Smartphone className="text-blue-600"/> 將測驗加到主畫面
+              </h3>
+
+              <div className="space-y-4">
+                {/* iOS */}
+                <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                  <h4 className="font-bold text-gray-800 flex items-center gap-2 mb-3">
+                    🍎 iOS (Safari 瀏覽器)
+                  </h4>
+                  <ol className="text-sm text-gray-600 space-y-3 font-medium leading-relaxed">
+                    <li className="flex items-start gap-2">
+                      <span className="bg-blue-100 text-blue-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">1</span>
+                      <span>點擊瀏覽器正下方的「分享」圖示 <Share size={16} className="inline text-blue-500 mb-1" /></span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="bg-blue-100 text-blue-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">2</span>
+                      <span>往下滑動選單，點擊「加入主畫面」 <PlusSquare size={16} className="inline text-blue-500 mb-1" /></span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="bg-blue-100 text-blue-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">3</span>
+                      <span>點擊右上角的「新增」即可完成！</span>
+                    </li>
+                  </ol>
+                </div>
+
+                {/* Android */}
+                <div className="bg-gray-50 p-4 rounded-2xl border border-gray-100">
+                  <h4 className="font-bold text-gray-800 flex items-center gap-2 mb-3">
+                    🤖 Android (Chrome 瀏覽器)
+                  </h4>
+                  <ol className="text-sm text-gray-600 space-y-3 font-medium leading-relaxed">
+                    <li className="flex items-start gap-2">
+                      <span className="bg-green-100 text-green-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">1</span>
+                      <span>點擊瀏覽器右上角的「更多」圖示 <MoreVertical size={16} className="inline text-green-500 mb-1" /></span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="bg-green-100 text-green-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">2</span>
+                      <span>在選單中點擊「加到主畫面」或「安裝應用程式」</span>
+                    </li>
+                    <li className="flex items-start gap-2">
+                      <span className="bg-green-100 text-green-600 rounded-full w-5 h-5 flex items-center justify-center shrink-0 text-xs mt-0.5">3</span>
+                      <span>點擊「新增」或「安裝」即可完成！</span>
+                    </li>
+                  </ol>
+                </div>
+              </div>
+
+              <button
+                onClick={() => setShowInstallGuide(false)}
+                className="w-full mt-6 bg-blue-600 text-white font-bold py-3 rounded-xl hover:bg-blue-700 transition-colors shadow-md"
+              >
+                我知道了
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="bg-white rounded-3xl shadow-xl p-8 w-full max-w-md transform transition-all">
+          <div className="text-center mb-8">
+            <h1 className="text-4xl font-black text-blue-800 mb-1 tracking-wider">ONLY JWY</h1>
+            <p className="text-sm font-bold text-gray-500 tracking-widest">THE 0430 CHALLENGE</p>
+          </div>
+
+          {errorMessage && (
+            <div className="mb-4 bg-red-100 text-red-700 px-4 py-3 rounded-xl text-sm font-bold text-center">
+              {errorMessage}
+            </div>
+          )}
+          
+          <form onSubmit={startGame} className="space-y-6">
+            <div className="space-y-1">
+              <label className="block text-sm font-semibold text-gray-700">
+                輸入 Threads 帳號
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                  <User className="h-5 w-5 text-gray-400" />
+                </div>
+                <input
+                  type="text" required value={account} onChange={(e) => setAccount(e.target.value)}
+                  placeholder="例如: 0430_live_boy"
+                  className="block w-full pl-10 pr-3 py-3 border-2 border-gray-200 rounded-xl focus:ring-0 focus:border-blue-500 transition-colors bg-gray-50"
+                />
+              </div>
+              <div className="text-right mt-1">
+                {globalSettings.allowMultiplePlays ? (
+                  <span className="text-xs font-bold text-green-600">(可重複遊玩，紀錄將覆蓋)</span>
+                ) : (
+                  <span className="text-xs font-bold text-red-500">(04/30以前每個帳號限玩一次)</span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 mt-4">
+              <div className="relative flex-1">
+                <input
+                  type="text" required value={captchaInput} onChange={(e) => setCaptchaInput(e.target.value)}
+                  placeholder="輸入右側驗證碼"
+                  maxLength={4}
+                  className="block w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-0 focus:border-blue-500 transition-colors bg-gray-50 uppercase"
+                />
+              </div>
+              <div className="bg-blue-100 text-blue-800 font-black text-2xl tracking-[0.2em] px-4 py-2 rounded-xl border border-blue-200 select-none flex items-center justify-center min-w-[120px] relative overflow-hidden h-[52px]">
+                <div className="absolute inset-0 opacity-20 bg-[repeating-linear-gradient(45deg,transparent,transparent_3px,#000_3px,#000_6px)] pointer-events-none"></div>
+                <span className="relative z-10">{captchaText}</span>
+              </div>
+              <button type="button" onClick={generateCaptcha} className="p-3 text-gray-400 hover:text-blue-600 bg-gray-100 hover:bg-blue-50 rounded-xl transition-colors h-[52px] w-[52px] flex items-center justify-center shrink-0" title="重新產生驗證碼">
+                <RefreshCw size={20} />
+              </button>
+            </div>
+
+            <button
+              type="submit" disabled={isChecking}
+              className="w-full bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-bold py-4 rounded-xl shadow-lg transition-transform transform hover:scale-[1.02] active:scale-95"
+            >
+              {isChecking ? '驗證中...' : '開始測驗'}
+            </button>
+          </form>
+          
+          <div className="mt-6 border-t pt-4 border-gray-100 flex flex-col gap-2">
+            <button 
+              type="button"
+              onClick={() => setShowInstallGuide(true)}
+              className="w-full flex justify-center items-center gap-1.5 text-sm font-bold text-gray-500 hover:text-blue-600 hover:bg-blue-50 bg-gray-50 py-2.5 rounded-xl transition-colors"
+            >
+              <Smartphone size={16} /> 安裝到手機桌面教學
+            </button>
+            <button 
+              type="button"
+              onClick={() => setShowAdminModal(true)}
+              className="w-full flex justify-center items-center gap-1 text-sm font-medium text-gray-400 hover:text-blue-600 py-2 transition-colors"
+            >
+              <Lock size={14} /> 進入管理員後台
+            </button>
+          </div>
+        </div>
+
+        {showAdminModal && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+              <h3 className="text-xl font-bold mb-4 flex items-center gap-2"><Settings className="text-blue-600"/> 管理員登入</h3>
+              <form onSubmit={handleAdminLogin} className="space-y-4">
+                {errorMessage && (
+                  <div className="bg-red-100 text-red-700 px-3 py-2 rounded-lg text-sm font-bold text-center">
+                    {errorMessage}
+                  </div>
+                )}
+                <input
+                  type="password" placeholder="輸入管理員密碼" value={adminPwd} 
+                  onChange={(e) => {setAdminPwd(e.target.value); setErrorMessage('');}}
+                  className="w-full border-2 border-gray-200 p-3 rounded-lg focus:border-blue-500" autoFocus
+                />
+                <div className="flex gap-2">
+                  <button type="button" onClick={() => {setShowAdminModal(false); setErrorMessage(''); setAdminPwd('');}} className="flex-1 bg-gray-100 text-gray-600 py-2 rounded-lg font-bold">取消</button>
+                  <button type="submit" className="flex-1 bg-blue-600 text-white py-2 rounded-lg font-bold">登入</button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (gameState === 'admin') {
+    return (
+      <div className="min-h-screen bg-gray-50 flex flex-col p-4 sm:p-8 font-sans relative">
+        {dialog.isOpen && (
+          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4 z-[100]">
+            <div className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-2xl">
+              <h3 className="text-xl font-bold mb-2 text-gray-800">{dialog.title}</h3>
+              <p className="text-gray-600 mb-6">{dialog.message}</p>
+              <div className="flex gap-3 justify-end">
+                {dialog.type === 'confirm' && (
+                  <button onClick={closeDialog} className="px-4 py-2 bg-gray-100 text-gray-600 rounded-lg font-bold hover:bg-gray-200 transition-colors">
+                    取消
+                  </button>
+                )}
+                <button
+                  onClick={() => {
+                    if (dialog.type === 'confirm' && dialog.onConfirm) {
+                      dialog.onConfirm();
+                    } else {
+                      closeDialog();
+                    }
+                  }}
+                  className="px-4 py-2 bg-blue-600 text-white rounded-lg font-bold hover:bg-blue-700 transition-colors"
+                >
+                  確定
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="max-w-4xl w-full mx-auto bg-white rounded-3xl shadow-lg overflow-hidden flex flex-col h-[90vh]">
+          <div className="bg-blue-800 text-white p-6 flex justify-between items-center">
+            <div className="flex items-center gap-3">
+              <Database size={28} />
+              <h1 className="text-2xl font-bold">測驗後台管理系統</h1>
+            </div>
+            <button onClick={() => setGameState('login')} className="flex items-center gap-1 bg-blue-700 hover:bg-blue-600 px-4 py-2 rounded-lg font-medium transition-colors">
+              <LogOut size={18} /> 登出
+            </button>
+          </div>
+
+          <div className="flex border-b border-gray-200">
+            <button onClick={() => setAdminTab('records')} className={`flex-1 py-4 font-bold flex items-center justify-center gap-2 ${adminTab === 'records' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50' : 'text-gray-500 hover:bg-gray-50'}`}>
+              <Users size={20}/> HOTTEST ({adminRecords.length})
+            </button>
+            <button onClick={() => setAdminTab('questions')} className={`flex-1 py-4 font-bold flex items-center justify-center gap-2 ${adminTab === 'questions' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/50' : 'text-gray-500 hover:bg-gray-50'}`}>
+              <Database size={20}/> 題庫管理 ({dbQuestions.length})
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-6 bg-gray-50/50">
+            {adminTab === 'records' && (
+              <div className="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left table-auto">
+                    <thead className="bg-gray-50 text-gray-600 text-sm">
+                      <tr>
+                        <th className="p-4 font-bold">排名</th>
+                        <th className="p-4 font-bold">帳號</th>
+                        <th className="p-4 font-bold text-blue-600">?/30</th>
+                        <th className="p-4 font-bold text-red-500">違規次數</th>
+                        <th className="p-4 font-bold">遊玩時間</th>
+                        <th className="p-4 font-bold text-center">詳細</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {adminRecords.length === 0 ? (
+                        <tr><td colSpan="6" className="p-8 text-center text-gray-400">尚無 HOTTEST 紀錄</td></tr>
+                      ) : (
+                        adminRecords.map((r, i) => (
+                          <React.Fragment key={r.id}>
+                            <tr className={`hover:bg-blue-50/30 transition-colors ${expandedRecordId === r.id ? 'bg-blue-50/20' : ''}`}>
+                              <td className="p-4 font-medium text-gray-500">#{i + 1}</td>
+                              <td className="p-4 font-bold text-gray-800">@{r.account}</td>
+                              <td className="p-4 font-black text-blue-600 text-lg">
+                                {r.correctCount !== undefined ? r.correctCount : r.score / 10}/30
+                              </td>
+                              <td className="p-4 font-bold text-red-500">{r.cheatWarnings || 0}</td>
+                              <td className="p-4 text-sm text-gray-500">{new Date(r.playedAt).toLocaleString()}</td>
+                              <td className="p-4 text-center">
+                                <button 
+                                  onClick={() => setExpandedRecordId(expandedRecordId === r.id ? null : r.id)}
+                                  className="text-gray-400 hover:text-blue-600 p-2 rounded-full hover:bg-blue-50 transition-colors inline-flex justify-center items-center"
+                                  title="查看錯題"
+                                >
+                                  {expandedRecordId === r.id ? <ChevronUp size={20} /> : <ChevronDown size={20} />}
+                                </button>
+                              </td>
+                            </tr>
+                            {expandedRecordId === r.id && (
+                              <tr className="bg-gray-50">
+                                <td colSpan="6" className="p-6 border-b border-gray-200">
+                                  {r.wrongAnswers && r.wrongAnswers.length > 0 ? (
+                                    <div className="space-y-3">
+                                      <p className="font-bold text-red-600 flex items-center gap-2">
+                                        <AlertTriangle size={18} /> 該名 HOTTEST 答錯的題目：
+                                      </p>
+                                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {r.wrongAnswers.map((wa, wIdx) => (
+                                          <div key={wIdx} className="bg-white p-4 rounded-xl border border-red-100 shadow-sm flex flex-col justify-between">
+                                            <p className="font-bold text-gray-800 text-sm mb-3">Q: {wa.question}</p>
+                                            <div>
+                                              <div className="text-sm bg-red-50 p-3 rounded mb-2 border border-red-100">
+                                                <span className="text-gray-500 block text-xs mb-1">HOTTEST 回答: </span>
+                                                {wa.type === 'imageChoice' && wa.userAnswer !== '未作答 (超時)' ? (
+                                                  <img src={wa.userAnswer} alt="user ans" className="w-20 h-20 object-cover rounded mt-1 border border-red-200" onError={(e)=>{e.target.onerror=null; e.target.src='';}}/>
+                                                ) : (
+                                                  <span className="text-red-500 font-bold">{wa.userAnswer}</span>
+                                                )}
+                                              </div>
+                                              <div className="text-sm bg-green-50 p-3 rounded border border-green-100">
+                                                <span className="text-gray-500 block text-xs mb-1">正確解答: </span>
+                                                {wa.type === 'imageChoice' ? (
+                                                  <img src={wa.correctAnswer} alt="correct ans" className="w-20 h-20 object-cover rounded mt-1 border border-green-200" onError={(e)=>{e.target.onerror=null; e.target.src='';}}/>
+                                                ) : (
+                                                  <span className="text-green-600 font-bold">{wa.correctAnswer}</span>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div className="text-center p-4 bg-green-50 rounded-xl border border-green-100">
+                                      <p className="text-green-600 font-bold text-lg">太強了！這位 HOTTEST 所有題目全部答對！🎉💙</p>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {adminTab === 'questions' && (
+              <div className="space-y-6">
+                {/* 全域設定區 */}
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-purple-100">
+                  <h3 className="font-bold text-lg mb-4 flex items-center gap-2 text-purple-800">
+                    <Settings size={20}/> 系統全域設定
+                  </h3>
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between bg-purple-50/50 p-4 rounded-xl border border-purple-100 gap-4">
+                    <div>
+                      <p className="font-bold text-gray-800">開放無限次遊玩</p>
+                      <p className="text-xs text-gray-500 mt-1">開啟後，HOTTEST 可以重複輸入相同帳號遊玩（新紀錄將會覆蓋舊紀錄）。</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        const newValue = !globalSettings.allowMultiplePlays;
+                        const settingsRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'global');
+                        try {
+                          await setDoc(settingsRef, { allowMultiplePlays: newValue }, { merge: true });
+                          showAlert('設定已更新', newValue ? '已成功開放無限次遊玩！\n首頁提示將同步變更。' : '已恢復每人限玩一次！');
+                        } catch (e) {
+                          console.error(e);
+                          showAlert('錯誤', '設定更新失敗');
+                        }
+                      }}
+                      className={`px-5 py-2.5 rounded-xl font-bold transition-colors shadow-sm w-full sm:w-auto shrink-0 ${
+                        globalSettings.allowMultiplePlays 
+                          ? 'bg-green-500 hover:bg-green-600 text-white' 
+                          : 'bg-gray-200 hover:bg-gray-300 text-gray-600'
+                      }`}
+                    >
+                      {globalSettings.allowMultiplePlays ? '已開放 (ON)' : '已關閉 (OFF)'}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-blue-100">
+                  <h3 className="font-bold text-lg mb-4 flex items-center gap-2 text-blue-800"><Plus size={20}/> 新增題目</h3>
+                  <form onSubmit={handleAddQuestion} className="space-y-4">
+                    
+                    <div className="flex gap-2 sm:gap-6 mb-4 p-2 bg-gray-50 rounded-xl border border-gray-200 flex-wrap">
+                      <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 p-2 rounded-lg transition-colors">
+                        <input type="radio" checked={newQ.type === 'choice'} onChange={() => setNewQ({...newQ, type: 'choice'})} className="w-4 h-4 text-blue-600" />
+                        <span className="font-bold text-gray-700 text-sm">文字選擇題</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 p-2 rounded-lg transition-colors">
+                        <input type="radio" checked={newQ.type === 'imageChoice'} onChange={() => setNewQ({...newQ, type: 'imageChoice'})} className="w-4 h-4 text-pink-500" />
+                        <span className="font-bold text-gray-700 text-sm">圖片選擇題 <span className="text-pink-500 font-normal text-xs">(新)</span></span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 p-2 rounded-lg transition-colors">
+                        <input type="radio" checked={newQ.type === 'text'} onChange={() => setNewQ({...newQ, type: 'text'})} className="w-4 h-4 text-purple-600" />
+                        <span className="font-bold text-gray-700 text-sm">簡答題</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer hover:bg-gray-100 p-2 rounded-lg transition-colors">
+                        <input type="radio" checked={newQ.type === 'order'} onChange={() => setNewQ({...newQ, type: 'order'})} className="w-4 h-4 text-orange-500" />
+                        <span className="font-bold text-gray-700 text-sm">排序題</span>
+                      </label>
+                    </div>
+
+                    <input type="text" placeholder="輸入題目內容..." required value={newQ.question} onChange={e => setNewQ({...newQ, question: e.target.value})} className="w-full p-3 border rounded-lg bg-gray-50 focus:border-blue-500 focus:bg-white transition-colors font-medium" />
+                    
+                    <div className="flex gap-2">
+                      <div className="relative flex-1">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                          <ImageIcon className="h-5 w-5 text-gray-400" />
+                        </div>
+                        <input 
+                          type="text" 
+                          placeholder="主題目圖片網址 (選填，可貼網址或點擊右側上傳)" 
+                          value={newQ.imageUrl} 
+                          onChange={e => setNewQ({...newQ, imageUrl: e.target.value})} 
+                          className="w-full pl-10 p-3 border rounded-lg bg-gray-50 focus:border-blue-500 focus:bg-white transition-colors text-sm" 
+                        />
+                      </div>
+                      <label className={`flex items-center justify-center gap-1 px-4 rounded-lg font-bold text-sm cursor-pointer transition-colors border ${isUploading ? 'bg-gray-100 text-gray-400 border-gray-200' : 'bg-white text-gray-700 hover:bg-gray-50 border-gray-300 shadow-sm'}`}>
+                        {isUploading ? <RefreshCw size={18} className="animate-spin" /> : <Upload size={18} />}
+                        <span className="hidden sm:inline">上傳</span>
+                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, 'imageUrl')} disabled={isUploading} />
+                      </label>
+                    </div>
+                    
+                    {newQ.type === 'choice' && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-blue-50/30 p-4 rounded-xl border border-blue-100">
+                        <p className="col-span-full text-xs font-bold text-blue-600">設定四個文字選項，並勾選正確解答：</p>
+                        {[1, 2, 3, 4].map(num => (
+                          <div key={`txt-${num}`} className="flex items-center gap-2 bg-white p-2 rounded-lg border focus-within:border-blue-400 shadow-sm">
+                            <input type="radio" name="correct" checked={newQ.correctIdx === num - 1} onChange={() => setNewQ({...newQ, correctIdx: num - 1})} className="w-5 h-5 text-blue-600 ml-2 cursor-pointer" title="設定為正確解答" />
+                            <input type="text" placeholder={`文字選項 ${num}`} required={newQ.type === 'choice'} value={newQ[`opt${num}`]} onChange={e => setNewQ({...newQ, [`opt${num}`]: e.target.value})} className="flex-1 bg-transparent border-none focus:ring-0 p-2 text-sm" />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {newQ.type === 'imageChoice' && (
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-pink-50/30 p-4 rounded-xl border border-pink-100">
+                        <p className="col-span-full text-xs font-bold text-pink-600">請貼上四個圖片的網址，或點選右側按鈕直接上傳，並勾選正確解答：</p>
+                        {[1, 2, 3, 4].map(num => (
+                          <div key={`img-${num}`} className="flex flex-col gap-2 bg-white p-3 rounded-lg border focus-within:border-pink-400 shadow-sm">
+                            <div className="flex items-center gap-2">
+                              <input type="radio" name="correctImg" checked={newQ.correctIdx === num - 1} onChange={() => setNewQ({...newQ, correctIdx: num - 1})} className="w-5 h-5 text-pink-500 cursor-pointer shrink-0" title="設定為正確解答" />
+                              <div className="flex-1 flex gap-2">
+                                <input type="text" placeholder={`選項 ${num} 圖片網址`} required={newQ.type === 'imageChoice'} value={newQ[`imgOpt${num}`]} onChange={e => setNewQ({...newQ, [`imgOpt${num}`]: e.target.value})} className="flex-1 bg-gray-50 border border-gray-200 rounded p-2 text-xs focus:ring-0 focus:border-pink-400" />
+                                <label className={`flex items-center justify-center px-3 rounded border cursor-pointer transition-colors ${isUploading ? 'bg-gray-100 text-gray-400' : 'bg-gray-50 hover:bg-gray-200 text-gray-600 border-gray-300'}`}>
+                                  {isUploading ? <RefreshCw size={14} className="animate-spin" /> : <Upload size={14} />}
+                                  <input type="file" accept="image/*" className="hidden" onChange={(e) => handleImageUpload(e, `imgOpt${num}`)} disabled={isUploading} />
+                                </label>
+                              </div>
+                            </div>
+                            {newQ[`imgOpt${num}`] && (
+                              <img src={newQ[`imgOpt${num}`]} alt={`預覽 ${num}`} className="w-full h-24 object-cover rounded mt-1 border border-gray-100" onError={(e)=>{e.target.onerror=null; e.target.style.display='none'}} />
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    
+                    {newQ.type === 'text' && (
+                      <div className="bg-purple-50/50 p-4 rounded-xl border border-purple-100">
+                        <label className="block text-sm font-bold text-purple-800 mb-2">設定正確解答 (玩家輸入時將忽略大小寫與前後空白)</label>
+                        <input type="text" placeholder="請輸入標準答案..." required={newQ.type === 'text'} value={newQ.textAnswer} onChange={e => setNewQ({...newQ, textAnswer: e.target.value})} className="w-full p-3 border border-purple-200 rounded-lg bg-white shadow-sm font-medium" />
+                      </div>
+                    )}
+
+                    {newQ.type === 'order' && (
+                      <div className="bg-orange-50/50 p-4 rounded-xl border border-orange-100">
+                        <label className="block text-sm font-bold text-orange-800 mb-2">請依序輸入正確的排列項目 (由上而下排好，至少需填兩格)</label>
+                        <div className="space-y-2">
+                          {[0, 1, 2, 3].map(index => (
+                            <div key={`order-${index}`} className="flex items-center gap-3">
+                              <span className="bg-orange-500 text-white w-6 h-6 flex items-center justify-center rounded-full text-xs font-bold shrink-0">{index + 1}</span>
+                              <input 
+                                type="text" placeholder={`排序項目 ${index + 1}`} 
+                                value={newQ.orderItems[index]} 
+                                onChange={e => {
+                                  const newItems = [...newQ.orderItems];
+                                  newItems[index] = e.target.value;
+                                  setNewQ({...newQ, orderItems: newItems});
+                                }} 
+                                className="flex-1 p-2 border border-orange-200 rounded-lg bg-white shadow-sm text-sm focus:border-orange-400" 
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <button type="submit" className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-lg w-full md:w-auto shadow-md">新增至雲端題庫</button>
+                  </form>
+                </div>
+
+                <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="font-bold text-lg text-gray-800">目前雲端題庫 ({dbQuestions.length})</h3>
+                    <button onClick={loadDefaultDBQuestions} className="bg-green-100 text-green-700 px-4 py-2 rounded-lg font-bold text-sm hover:bg-green-200 transition-colors shadow-sm">
+                      一鍵載入 36 題預設題庫
+                    </button>
+                  </div>
+                  <div className="space-y-3">
+                    {dbQuestions.map((q, idx) => (
+                      <div key={q.id} className="flex justify-between items-start p-4 bg-gray-50 rounded-lg border border-gray-100 hover:border-blue-200 transition-colors">
+                        <div className="flex-1 overflow-hidden">
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className={`text-xs px-2 py-1 rounded font-bold text-white shrink-0 ${q.type === 'text' ? 'bg-purple-500' : q.type === 'order' ? 'bg-orange-500' : q.type === 'imageChoice' ? 'bg-pink-500' : 'bg-blue-500'}`}>
+                              {q.type === 'text' ? '簡答' : q.type === 'order' ? '排序' : q.type === 'imageChoice' ? '圖片選項' : '文字選擇'}
+                            </span>
+                            <p className="font-bold text-gray-800 leading-snug">Q{idx + 1}: {q.question}</p>
+                            {q.imageUrl && <span className="text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded font-medium ml-1 shrink-0">🖼️ 附圖</span>}
+                          </div>
+                          
+                          {/* 依據題型在後台列表顯示解答 */}
+                          {q.type === 'order' ? (
+                            <div className="text-sm text-orange-700 mt-2 font-medium bg-orange-50 w-fit px-3 py-1.5 rounded border border-orange-100">
+                              ✅ 正確順序：<br/>
+                              {Array.isArray(q.answer) && q.answer.map((item, i) => (
+                                <span key={i} className="block pl-2 py-0.5"><span className="font-bold mr-1">{i+1}.</span> {item}</span>
+                              ))}
+                            </div>
+                          ) : q.type === 'imageChoice' ? (
+                            <div className="text-sm text-pink-700 mt-2 font-medium bg-pink-50 w-fit p-2 rounded border border-pink-100 flex items-center gap-2">
+                              ✅ 正確圖片：
+                              <img src={q.answer} alt="解答" className="w-12 h-12 object-cover rounded border border-pink-200" onError={(e)=>{e.target.onerror=null; e.target.style.display='none'}} />
+                            </div>
+                          ) : (
+                            <p className="text-sm text-green-700 mt-2 font-medium bg-green-50 w-fit px-3 py-1.5 rounded border border-green-100">✅ 正確解答: {q.answer}</p>
+                          )}
+                        </div>
+                        <button onClick={() => handleDeleteQuestion(q.id)} className="text-red-400 hover:text-red-600 p-2 bg-red-50 rounded-lg transition-colors shrink-0 ml-4 mt-1">
+                          <Trash2 size={20} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (gameState === 'result') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-blue-50 to-blue-200 flex flex-col items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-xl p-8 w-full max-w-md text-center">
+          <div className="mb-6 flex justify-center">
+            <div className="bg-blue-100 p-5 rounded-full text-blue-600">
+              <Trophy size={56} />
+            </div>
+          </div>
+          
+          <h2 className="text-2xl font-bold text-gray-800 mb-2">測驗結束！</h2>
+          <p className="text-gray-500 mb-6 font-medium">HOTTEST：@{account}</p>
+          
+          <div className="bg-gray-50 rounded-2xl p-6 mb-8 border border-gray-100 relative overflow-hidden">
+            <div className="absolute top-0 right-0 bg-green-500 text-white text-xs font-bold px-3 py-1 rounded-bl-lg">紀錄已上傳</div>
+            <p className="text-sm text-gray-500 font-bold mt-4">您的分數是</p>
+            <p className="text-blue-600 font-black text-4xl mt-1 mb-4">{scoreRef.current / POINTS_PER_Q} <span className="text-xl text-gray-400">/ 30</span></p>
+            <p className="text-gray-700 font-bold text-md mb-2">您的作答紀錄已成功送至後台！</p>
+            <p className="text-sm text-gray-500 leading-relaxed pb-2">
+              感謝您的參與 💙
+            </p>
+          </div>
+
+          <button
+            onClick={() => {
+              setAccount('');
+              setGameState('login');
+            }}
+            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 rounded-xl shadow-lg transition-transform transform hover:scale-[1.02] active:scale-95"
+          >
+            回首頁
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const currentQ = questions[currentIndex];
+
+  return (
+    <div className="min-h-screen bg-gray-50 flex flex-col items-center p-4 sm:p-6 font-sans">
+      {showCheatAlert && (
+        <div className="fixed top-4 left-4 right-4 z-50 bg-red-500 text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-3 animate-bounce">
+          <AlertTriangle size={24} className="shrink-0" />
+          <div>
+            <p className="font-bold text-sm">警告！偵測到離開畫面</p>
+            <p className="text-xs mt-1">系統已記錄違規，將於後台結算時扣除總分！</p>
+          </div>
+        </div>
+      )}
+
+      <div className="w-full max-w-md flex flex-col h-full">
+        <div className="flex justify-between items-center bg-white p-4 rounded-2xl shadow-sm mb-4 border border-gray-100">
+          <div className="flex flex-col">
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">HOTTEST</span>
+            <span className="text-sm font-semibold text-gray-700 max-w-[150px] truncate">@{account}</span>
+          </div>
+          <div className="text-right">
+            <span className="text-xs text-gray-400 font-bold uppercase tracking-wider">Question</span>
+            <div className="font-black text-blue-600 text-lg">{currentIndex + 1} / {questions.length}</div>
+          </div>
+        </div>
+
+        <div className="w-full bg-gray-200 rounded-full h-2 mb-4 overflow-hidden">
+          <div 
+            className="bg-blue-500 h-2 rounded-full transition-all duration-300" 
+            style={{ width: `${((currentIndex) / questions.length) * 100}%` }}
+          ></div>
+        </div>
+
+        <div className="text-center mb-4 flex flex-col items-center gap-2">
+          <span className="text-xs text-red-600 font-bold bg-red-100 px-3 py-1.5 rounded-full shadow-sm">
+            ⚠️ 注意：測驗中切換視窗將會被扣分！
+          </span>
+          <span className="text-xs text-gray-400 font-medium">
+            雲端題庫數: {dbQuestions.length} 題 (隨機抽選 {Math.min(QUESTION_LIMIT, dbQuestions.length || 30)} 題)
+          </span>
+        </div>
+
+        <div className="bg-white p-6 sm:p-8 rounded-3xl shadow-sm border border-gray-100 flex-1 flex flex-col mb-4">
+          <div className="flex justify-center mb-6">
+            <div className={`flex items-center gap-2 px-5 py-2 rounded-full text-xl font-bold transition-colors ${timeLeft <= 5 ? 'bg-red-100 text-red-600 animate-pulse' : 'bg-blue-50 text-blue-600'}`}>
+              <Clock size={20} />
+              00:{timeLeft.toString().padStart(2, '0')}
+            </div>
+          </div>
+
+          {/* === 若題目附有圖片網址，則顯示頂部圖片 === */}
+          {currentQ.imageUrl && (
+            <div className="mb-6 flex justify-center">
+              <img 
+                src={currentQ.imageUrl} 
+                alt="Question visual" 
+                className="w-full max-h-56 object-contain rounded-xl bg-gray-50 border border-gray-100 shadow-sm"
+                onError={(e) => {
+                  e.target.onerror = null; 
+                  e.target.style.display = 'none'; 
+                }}
+              />
+            </div>
+          )}
+
+          <h2 className="text-xl sm:text-2xl font-bold text-gray-800 mb-8 leading-relaxed text-center">
+            {currentQ.question}
+          </h2>
+
+          {/* === 簡答題介面 === */}
+          {currentQ.type === 'text' && (
+            <div className="flex-1 flex flex-col gap-4 justify-end">
+              <input
+                type="text"
+                value={textInput}
+                onChange={e => setTextInput(e.target.value)}
+                placeholder="請輸入您的答案..."
+                disabled={selectedAnswer !== null}
+                className="w-full p-4 border-2 border-gray-200 rounded-xl focus:border-blue-500 text-lg transition-colors bg-gray-50 focus:bg-white text-center font-bold disabled:opacity-50 shadow-sm"
+              />
+              <button
+                onClick={() => handleAnswer(textInput)}
+                disabled={selectedAnswer !== null || !textInput.trim()}
+                className={`w-full font-bold py-4 rounded-xl transition-all flex justify-center items-center gap-2 ${
+                  selectedAnswer !== null ? 'bg-blue-500 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-300'
+                }`}
+              >
+                {selectedAnswer !== null ? <><Check size={20} /> 已記錄</> : '確認送出'}
+              </button>
+            </div>
+          )}
+
+          {/* === 排序題介面 === */}
+          {currentQ.type === 'order' && (
+            <div className="flex-1 flex flex-col gap-4">
+              <p className="text-xs text-gray-500 font-bold text-center">👇 點擊下方選項依序排入框框中 (點擊框框內選項可退回)</p>
+              
+              <div className="min-h-[140px] bg-blue-50/50 rounded-2xl p-3 flex flex-col gap-2 border-2 border-dashed border-blue-200 justify-center">
+                 {orderSelected.map((item, idx) => (
+                   <button 
+                     key={`sel-${idx}`} 
+                     onClick={() => {
+                       if (selectedAnswer !== null) return;
+                       setOrderSelected(prev => prev.filter(i => i !== item));
+                       setOrderAvailable(prev => [...prev, item]);
+                     }} 
+                     className="bg-blue-500 text-white px-3 py-2.5 rounded-lg font-bold flex items-center gap-3 w-full shadow-sm text-sm text-left hover:bg-red-400 transition-colors"
+                     title="點擊退回選項"
+                   >
+                     <span className="bg-white/20 text-white px-2 py-1 rounded text-xs shrink-0">{idx + 1}</span> 
+                     <span className="flex-1">{item}</span>
+                   </button>
+                 ))}
+                 {orderSelected.length === 0 && (
+                   <span className="text-blue-300 m-auto font-medium text-sm">此處尚無項目</span>
+                 )}
+              </div>
+
+              <div className="flex flex-wrap gap-2 justify-center mt-2">
+                 {orderAvailable.map((item, idx) => (
+                   <button 
+                     key={`avail-${idx}`} 
+                     onClick={() => {
+                       if (selectedAnswer !== null) return;
+                       setOrderAvailable(prev => prev.filter(i => i !== item));
+                       setOrderSelected(prev => [...prev, item]);
+                     }} 
+                     className="bg-white border-2 border-gray-200 text-gray-700 px-4 py-2.5 rounded-xl font-bold hover:bg-blue-50 hover:border-blue-300 transition-colors shadow-sm text-sm"
+                   >
+                     {item}
+                   </button>
+                 ))}
+              </div>
+
+              <div className="mt-auto pt-4">
+                <button
+                  onClick={() => handleAnswer(orderSelected)}
+                  disabled={selectedAnswer !== null || orderSelected.length !== currentQ.answer.length}
+                  className={`w-full font-bold py-4 rounded-xl transition-all flex justify-center items-center gap-2 ${
+                    selectedAnswer !== null ? 'bg-blue-500 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-300'
+                  }`}
+                >
+                  {selectedAnswer !== null ? <><Check size={20} /> 已記錄</> : '確認送出'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* === 文字選擇題介面 === */}
+          {currentQ.type === 'choice' && (
+            <div className="flex-1 flex flex-col gap-3 justify-end">
+              {currentQ.options.map((option, index) => {
+                let btnClass = "bg-gray-50 border-gray-200 text-gray-700 hover:bg-blue-50 hover:border-blue-200";
+                if (selectedAnswer !== null) {
+                  if (selectedAnswer === option) btnClass = "bg-blue-500 border-blue-600 text-white font-bold shadow-md"; 
+                  else btnClass = "bg-gray-50 border-gray-200 text-gray-400 opacity-40";
+                } else if (tempSelectedOption === option) {
+                  btnClass = "bg-blue-50 border-blue-500 text-blue-700 font-bold shadow-sm"; 
+                }
+
+                return (
+                  <button
+                    key={index} disabled={selectedAnswer !== null} onClick={() => setTempSelectedOption(option)}
+                    className={`w-full text-left p-4 rounded-xl border-2 transition-all flex items-center justify-between ${btnClass}`}
+                  >
+                    <span className="font-medium text-lg">{option}</span>
+                    {selectedAnswer === option && <Check className="text-white" size={20} />}
+                    {selectedAnswer === null && tempSelectedOption === option && <Check className="text-blue-500" size={20} />}
+                  </button>
+                );
+              })}
+              
+              <button
+                onClick={() => handleAnswer(tempSelectedOption)}
+                disabled={selectedAnswer !== null || tempSelectedOption === null}
+                className={`w-full font-bold py-4 mt-2 rounded-xl transition-all flex justify-center items-center gap-2 ${
+                  selectedAnswer !== null ? 'bg-blue-500 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-300'
+                }`}
+              >
+                {selectedAnswer !== null ? <><Check size={20} /> 已記錄</> : '確認送出'}
+              </button>
+            </div>
+          )}
+
+          {/* === 圖片選擇題專屬 UI (2x2 網格) === */}
+          {currentQ.type === 'imageChoice' && (
+            <div className="flex-1 flex flex-col gap-3 justify-end">
+              <div className="grid grid-cols-2 gap-3 mb-2">
+                {currentQ.options.map((optionUrl, index) => {
+                  let btnClass = "relative rounded-xl overflow-hidden border-4 transition-all ";
+                  if (selectedAnswer !== null) {
+                    if (selectedAnswer === optionUrl) btnClass += "border-blue-500 shadow-lg opacity-100 scale-[0.98]"; 
+                    else btnClass += "border-transparent opacity-40";
+                  } else if (tempSelectedOption === optionUrl) {
+                    btnClass += "border-blue-500 shadow-md scale-[0.98]"; 
+                  } else {
+                    btnClass += "border-transparent hover:border-blue-200 hover:shadow-sm";
+                  }
+
+                  return (
+                    <button
+                      key={index} disabled={selectedAnswer !== null} onClick={() => setTempSelectedOption(optionUrl)}
+                      className={btnClass}
+                    >
+                      <img src={optionUrl} alt={`選項 ${index + 1}`} className="w-full h-32 object-cover bg-gray-100" onError={(e)=>{e.target.onerror=null; e.target.style.display='none'}} />
+                      
+                      {/* 打勾標示 */}
+                      {selectedAnswer === optionUrl && (
+                        <div className="absolute top-2 right-2 bg-blue-500 rounded-full p-1 shadow-md"><Check className="text-white" size={16}/></div>
+                      )}
+                      {selectedAnswer === null && tempSelectedOption === optionUrl && (
+                        <div className="absolute top-2 right-2 bg-blue-500 rounded-full p-1 shadow-md"><Check className="text-white" size={16}/></div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+              
+              <button
+                onClick={() => handleAnswer(tempSelectedOption)}
+                disabled={selectedAnswer !== null || tempSelectedOption === null}
+                className={`w-full font-bold py-4 mt-2 rounded-xl transition-all flex justify-center items-center gap-2 ${
+                  selectedAnswer !== null ? 'bg-blue-500 text-white' : 'bg-blue-600 hover:bg-blue-700 text-white disabled:bg-gray-300'
+                }`}
+              >
+                {selectedAnswer !== null ? <><Check size={20} /> 已記錄</> : '確認送出'}
+              </button>
+            </div>
+          )}
+
+          {/* 超時提示 */}
+          {selectedAnswer === 'TIMEOUT' && (
+            <div className="mt-6 text-center text-red-500 font-bold bg-red-50 py-3 rounded-xl animate-pulse">
+              時間到！已自動跳轉。
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
